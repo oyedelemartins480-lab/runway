@@ -271,7 +271,7 @@ const CATS={
 const STAGES=[['saved','Saved'],['preparing','Preparing'],['applied','Applied'],['interview','Interview'],['won','Won'],['lost','Not this time']];
 const SL=Object.fromEntries(STAGES);
 const OWNER_PROFILE="";
-const S={opps:[],track:{},profile:'',cat:'all',q:'',sort:'deadline',closed:false,view:'radar',inbox:[]};
+const S={limit:60,opps:[],track:{},profile:'',cat:'all',q:'',sort:'deadline',closed:false,view:'radar',inbox:[]};
 let db=null,uid=null,sample=null,downloads=null,mcp=null,isOwner=false,mode='loading',openId=null;
 const $=s=>document.querySelector(s);
 const STANDALONE=!window.claude;
@@ -302,6 +302,7 @@ async function putOpp(o){if(mode==='live')return queue('o'+o.id,()=>db.collectio
 async function delOpp(id){if(mode==='live')return queue('o'+id,()=>db.collection('opps').doc(id).delete());
  S.opps=S.opps.filter(x=>x.id!==id);LS.set('opps',S.opps);render()}
 async function putTrack(id,t){
+ if(!id)return;
  if(t)S.track[id]=t;else delete S.track[id];render();
  if(mode==='live'&&uid){const ref=db.doc('data/users/'+uid+'/t_'+id);return queue('t'+id,()=>t?ref.set(t):ref.delete())}
  LS.set('track',S.track)}
@@ -349,7 +350,7 @@ function renderRadar(){
  $('#boardRows').innerHTML=open.length?open.slice(0,10).map(o=>{const n=daysLeft(o.deadline),c=catOf(o.cat),t=trackOf(o.id);
   return '<button class="row '+(n<=3?'hot':n<=14?'warm':'')+'" data-open="'+esc(o.id)+'"><div>'+flap(n)+'<div class="flap-u">'+(n===0?'today':n===1?'day':'days')+'</div></div><div><div class="rt">'+esc(o.title)+'</div><div class="rs">'+esc(o.org||c.l)+' · '+esc(fmtD(o.deadline))+'</div></div><span class="rtag">'+(t?esc(SL[t.status]):esc(c.l))+'</span></button>'}).join('')
   :(mode==='loading'?'<div class="empty">Loading opportunities…</div>':'<div class="empty">No deadlines in the next 45 days. Add one, or check Sources for fresh openings.</div>');
- const tr=Object.values(S.track),cnt=s=>tr.filter(t=>s.includes(t.status)).length;
+ const ids=new Set(S.opps.map(o=>o.id)),tr=Object.entries(S.track).filter(([k])=>ids.has(k)).map(([,v])=>v),cnt=s=>tr.filter(t=>s.includes(t.status)).length;
  const won=cnt(['won']),lost=cnt(['lost']);
  $('#sTrack').textContent=tr.length;$('#sApplied').textContent=cnt(['applied','interview','won','lost']);$('#sWon').textContent=won;
  $('#sRate').textContent=won+lost?Math.round(won/(won+lost)*100)+'%':'–';
@@ -367,7 +368,8 @@ function renderExplore(){
  let list=S.opps.filter(o=>(S.cat==='all'||o.cat===S.cat)&&(S.closed||!isClosed(o))&&(!q||[o.title,o.org,o.eligibility,o.value,o.where].join(' ').toLowerCase().includes(q)));
  const key=o=>{const n=daysLeft(o.deadline);return isClosed(o)?1e6+(-n):n===null?5e5:o.estimated?n+1e3:n};
  list.sort(S.sort==='az'?(a,b)=>a.title.localeCompare(b.title):S.sort==='new'?(a,b)=>(b.addedAt||0)-(a.addedAt||0):(a,b)=>key(a)-key(b));
- $('#feed').innerHTML=list.length?list.map(card).join(''):(S.opps.length?'<div class="blank"><b>No matches</b>Try another category or clear your search.</div>':'<div class="blank"><b>Your feed is empty</b>Add your first opportunity — paste a flyer or link and Claude fills in the rest.<br><br><button class="btn p" data-act="add">+ Add opportunity</button></div>');
+ const shown=list.slice(0,S.limit);
+ $('#feed').innerHTML=list.length?shown.map(card).join('')+(list.length>shown.length?'<div style="grid-column:1/-1;text-align:center"><button class="btn s" data-act="more">Show more ('+(list.length-shown.length)+' left)</button></div>':''):(S.opps.length?'<div class="blank"><b>No matches</b>Try another category or clear your search.</div>':'<div class="blank"><b>Your feed is empty</b>Add your first opportunity — paste a flyer or link and Claude fills in the rest.<br><br><button class="btn p" data-act="add">+ Add opportunity</button></div>');
 }
 function card(o){const c=catOf(o.cat),d=dueInfo(o),t=trackOf(o.id);
  return '<article class="card"><div class="ct"><span class="tag"><i class="dot" style="background:'+c.c+'"></i>'+c.l+'</span><span class="due '+d.cls+'">'+esc(d.t)+'</span></div>'+
@@ -493,7 +495,7 @@ let tTimer;function toast(msg,undo){const t=$('#toast');$('#toastTxt').textConte
 document.addEventListener('click',async e=>{const el=e.target.closest('[data-act],[data-open],[data-track],[data-cat],[data-stage],[data-rmck],[data-inbox]');if(!el)return;
  if(el.dataset.open){renderDetail(el.dataset.open);return}
  if(el.dataset.track){const id=el.dataset.track;if(trackOf(id)){const old=trackOf(id);await putTrack(id,null);toast('Stopped tracking',()=>putTrack(id,old))}else{await putTrack(id,{status:'saved',addedAt:Date.now(),tasks:[]});toast('Saved to your pipeline')}return}
- if(el.dataset.cat){S.cat=el.dataset.cat;renderExplore();return}
+ if(el.dataset.cat){S.cat=el.dataset.cat;S.limit=60;renderExplore();return}
  if(el.dataset.stage){const k=el.dataset.stage,t=trackOf(openId);if(k==='__untrack'){await putTrack(openId,null);return}
   await putTrack(openId,{...(t||{addedAt:Date.now(),tasks:[]}),status:k,movedAt:Date.now()});if(k==='won')toast('Congratulations — logged as a win');return}
  if(el.dataset.rmck!=null){e.preventDefault();const t={...trackOf(openId)};t.tasks=t.tasks.filter((_,i)=>i!=el.dataset.rmck);await putTrack(openId,t);return}
@@ -508,6 +510,7 @@ document.addEventListener('click',async e=>{const el=e.target.closest('[data-act
  else if(a==='profile')openProfile(false);
  else if(a==='share'){const o=S.opps.find(x=>x.id===openId);const txt='*'+o.title+'*'+(o.org?' — '+o.org:'')+'\n'+(o.deadline?'Deadline: '+fmtD(o.deadline)+(o.estimated?' (expected)':'')+'\n':'')+(o.value?'Value: '+o.value+'\n':'')+(o.eligibility?o.eligibility.slice(0,220)+'\n':'')+(safeUrl(o.url)?'Apply: '+o.url:'');
   try{await navigator.clipboard.writeText(txt);toast('Copied — paste it in WhatsApp')}catch{toast('Copy blocked — select the text manually')}}
+ else if(a==='more'){S.limit+=60;renderExplore()}
  else if(a==='ics')exportIcs();else if(a==='csv')exportCsv();else if(a==='inbox')scanInbox(el);
 });
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
@@ -517,7 +520,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(bad){f.querySelector('.err:not(:empty)').previousElementSibling.focus();return}
   const id=f.dataset.id,prev=S.opps.find(x=>x.id===id);const o={...(prev||{}),...v,id:id||slug(v.title),addedAt:prev?.addedAt||Date.now(),updatedAt:Date.now()};
   const b=$('#saveBtn');b.disabled=true;b.textContent='Saving…';
-  try{await putOpp(o);$('#dlg').close();toast(prev?'Changes saved':'Added to your feed');if(!prev)setTimeout(()=>renderDetail(o.id),250)}
+  try{await putOpp(o);toast(prev?'Changes saved':'Added to your feed');if(S.opps.some(x=>x.id===o.id))renderDetail(o.id);else{openId=o.id;$('#dlgBody').innerHTML='<div class="db"><p class="note">Saving…</p></div>';$('#dlg').dataset.kind='detail'}}
   catch(err){b.disabled=false;b.textContent='Try again';toast(err?.code==='quota_exceeded'?'Storage is full — delete old opportunities first.':'Couldn’t save — check your connection and try again.')}}
  else if(f.id==='addck'){const t=f.elements.t.value.trim();if(!t)return;const tr={...(trackOf(openId)||{status:'saved',addedAt:Date.now()})};tr.tasks=[...(tr.tasks||[]),{t,done:false}];await putTrack(openId,tr);setTimeout(()=>$('#addck input')?.focus(),30)}
  else if(f.id==='pform'){if($('#aikey'))LS.set('aikey',$('#aikey').value.trim());await putProfile($('#ptxt').value.trim());const back=f.dataset.back;toast('Profile saved');if(back)renderDetail(back);else $('#dlg').close()}
@@ -528,8 +531,8 @@ document.addEventListener('change',async e=>{const el=e.target;
  else if(el.id==='sort'){S.sort=el.value;renderExplore()}else if(el.id==='showClosed'){S.closed=el.checked;renderExplore()}
  else if(el.id==='notes'&&openId){const t={...(trackOf(openId)||{status:'saved',addedAt:Date.now(),tasks:[]})};if((t.notes||'')!==el.value){t.notes=el.value;await putTrack(openId,t);toast('Notes saved')}}
 });
-let qT;$('#q').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=e.target.value;renderExplore()},120)});
-$('#dlg').addEventListener('close',()=>{openId=null});
+let qT;$('#q').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=e.target.value;S.limit=60;renderExplore()},120)});
+$('#dlg').addEventListener('close',()=>{if(!$('#dlg').open)openId=null});
 $('#dlg').addEventListener('click',e=>{if(e.target===$('#dlg'))$('#dlg').close()});
 function route(){const v=(location.hash||'#radar').slice(1);S.view=['radar','explore','pipeline','sources'].includes(v)?v:'radar';
  document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!=='v-'+S.view);
