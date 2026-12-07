@@ -1,0 +1,13 @@
+{
+  "name": "runway-opportunity-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Track scholarships, hackathons, fellowships, internships and grants — with deadline radar and AI fit checks.",
+  "scripts": {
+    "dev": "vercel dev"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runway — Opportunity Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: focused, ambitious, calm under deadline pressure.
+   IDEA: an airport departures board — every opportunity is a flight, every deadline a gate closing.
+   PICTURE: the live "Gates closing" board at the top of Radar, rows counting down in days.
+   COLOUR and TYPE: teal runway (primary), coral for urgency, amber for soon; Plus Jakarta Sans, tabular numbers.
+   LAYOUT: desktop top nav + content to 1200px; mobile bottom tab bar, one primary action (Add) in thumb zone. */
+:root{color-scheme:light dark;
+--bg:light-dark(#F3F5F4,#0D1211);--surface:light-dark(#FFFFFF,#151C1B);--surface2:light-dark(#E9EEEC,#1D2625);
+--border:light-dark(#DCE3E1,#2A3533);--ink:light-dark(#0F1B1A,#E6ECEA);--muted:light-dark(#4A5957,#A3B0AD);
+--primary:light-dark(#0B7A6E,#3CC2B0);--primaryH:light-dark(#086357,#5FD3C3);--onP:light-dark(#FFFFFF,#05201C);
+--hot:light-dark(#C8402B,#FF7A63);--warm:light-dark(#A86400,#F2B25C);--ok:light-dark(#1E7F3C,#5DD486);
+--board:light-dark(#0F2523,#0A1716);--boardInk:#E9F3F1;--boardMuted:#8FB1AC;
+--r-sm:8px;--r-md:12px;--r-lg:16px;--r-xl:22px;
+--sh:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.06);--shL:0 12px 40px rgba(0,0,0,.18);
+--ease:cubic-bezier(.16,1,.3,1)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;padding-bottom:88px}
+h1,h2,h3{line-height:1.12;letter-spacing:-.015em;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+.btn{min-height:44px;padding:10px 18px;border-radius:var(--r-md);border:1px solid transparent;font-weight:700;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;justify-content:center;transition:transform .12s var(--ease),background-color .15s var(--ease);white-space:nowrap;text-decoration:none}
+.btn:active{transform:scale(.97)}.btn:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.chip:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.btn.p{background:var(--primary);color:var(--onP)}.btn.p:hover{background:var(--primaryH)}
+.btn.s{background:var(--surface);border-color:var(--border);color:var(--ink)}.btn.s:hover{background:var(--surface2)}
+.btn.t{background:transparent;color:var(--primary);padding-inline:10px}.btn.d{background:transparent;color:var(--hot);padding-inline:10px}
+.btn[disabled]{opacity:.55;cursor:progress}
+.wrap{max-width:1200px;margin:0 auto;padding:0 max(4vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.top .wrap{display:flex;align-items:center;gap:16px;min-height:64px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.02em;text-decoration:none;color:var(--ink)}
+.logo svg{flex:none}
+.nav{display:flex;gap:4px;margin-left:12px}
+.nav a{padding:10px 14px;border-radius:999px;text-decoration:none;color:var(--muted);font-weight:600;font-size:15px}
+.nav a[aria-current=page]{background:var(--surface2);color:var(--ink)}
+.top .sp{flex:1}
+.mode{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.mode i{width:8px;height:8px;border-radius:50%;background:var(--warm);display:inline-block}
+.mode.live i{background:var(--ok)}
+.tabs{display:none}
+@media(max-width:760px){.nav,.top .add-d,.mode span{display:none}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--surface);border-top:1px solid var(--border);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;min-height:52px;text-decoration:none;color:var(--muted);font-size:12px;font-weight:600;border-radius:10px}
+.tabs a[aria-current=page]{color:var(--primary);background:var(--surface2)}
+.fab{display:flex!important}}
+.fab{display:none;position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:31;border-radius:999px;box-shadow:var(--shL);min-height:56px;padding:0 22px}
+</style>
+<header class="top"><div class="wrap">
+  <a class="logo" href="#radar" aria-label="Runway home">
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="9" fill="var(--primary)"/><path d="M15 6v18M11 9v2M11 14v2M11 19v2M19 9v2M19 14v2M19 19v2" stroke="var(--onP)" stroke-width="2.2" stroke-linecap="round"/></svg>
+    Runway
+  </a>
+  <nav class="nav" aria-label="Main">
+    <a href="#radar">Radar</a><a href="#explore">Explore</a><a href="#pipeline">Pipeline</a><a href="#sources">Sources</a>
+  </nav>
+  <div class="sp"></div>
+  <div class="mode" id="mode"><i></i><span id="modeTxt">Connecting…</span></div>
+  <button class="btn p add-d" data-act="add">+ Add opportunity</button>
+</div></header>
+
+<style>
+main section[hidden]{display:none}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:28px 0 18px}
+.head h1{font-size:clamp(28px,4.5vw,44px);font-weight:800}
+.head p{margin:6px 0 0;color:var(--muted);max-width:60ch}
+.board{background:var(--board);color:var(--boardInk);border-radius:var(--r-xl);padding:clamp(16px,3vw,28px);box-shadow:var(--shL);position:relative;overflow:hidden}
+.board::after{content:"";position:absolute;inset:auto -60px -120px auto;width:340px;height:340px;border-radius:50%;background:radial-gradient(closest-side,rgba(60,194,176,.22),transparent);pointer-events:none}
+.bh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.bh h2{font-size:20px;font-weight:800}.bh small{color:var(--boardMuted);font-size:14px}
+.row{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 8px;border-top:1px solid rgba(255,255,255,.08);cursor:pointer;border-radius:10px;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;width:100%;color:inherit}
+.row:hover{background:rgba(255,255,255,.05)}
+.flap{display:flex;gap:3px;justify-content:flex-start}
+.flap b{background:#071312;border:1px solid rgba(255,255,255,.08);border-radius:6px;min-width:26px;height:38px;display:grid;place-items:center;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;position:relative}
+.flap b::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(0,0,0,.6)}
+.row.hot .flap b{color:#FF8A75}.row.warm .flap b{color:#F5C46E}
+.rt{font-weight:700;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs{font-size:13px;color:var(--boardMuted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rtag{font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.08);white-space:nowrap}
+.flap-u{font-size:11px;color:var(--boardMuted);margin-top:3px;font-weight:600}
+@media(max-width:520px){.row{grid-template-columns:72px minmax(0,1fr)}.rtag{display:none}.flap b{min-width:20px;height:32px;font-size:18px}}
+.empty{padding:28px 12px;text-align:center;color:var(--boardMuted)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px}
+.stat b{display:block;font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat span{font-size:14px;color:var(--muted)}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;margin-bottom:28px}
+@media(max-width:860px){.two{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:18px}
+.panel h3{font-size:17px;font-weight:800;margin-bottom:4px}.panel .sub{color:var(--muted);font-size:14px;margin:0 0 12px}
+.mini{display:flex;flex-direction:column;gap:6px}
+.mi{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--surface2);cursor:pointer;border:0;width:100%;text-align:left}
+.mi:hover{outline:1px solid var(--border)}
+.mi span{font-size:13px;color:var(--muted);white-space:nowrap}
+.bars{display:flex;flex-direction:column;gap:9px}
+.bar{display:grid;grid-template-columns:100px minmax(0,1fr) 30px;gap:10px;align-items:center;font-size:14px}
+.bar div{height:10px;border-radius:999px;background:var(--surface2);overflow:hidden}.bar div i{display:block;height:100%;background:var(--primary);border-radius:999px}
+.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+</style>
+<main class="wrap">
+<section id="v-radar">
+  <div class="head"><div><h1 id="radarTitle">Gates closing soon</h1><p id="radarSub">Every opportunity with a deadline in the next 45 days, soonest first.</p></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn s" data-act="inbox" id="inboxBtn" hidden>Scan Gmail</button><button class="btn s" data-act="ics" id="icsBtn">Export to calendar</button></div></div>
+  <div class="board" aria-label="Upcoming deadlines">
+    <div class="bh"><h2>Departures</h2><small id="boardNote">Days left · tap a row for details</small></div>
+    <div id="boardRows"><div class="empty">Loading opportunities…</div></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="sTrack">0</b><span>Tracking</span></div>
+    <div class="stat"><b id="sApplied">0</b><span>Applied</span></div>
+    <div class="stat"><b id="sWon">0</b><span>Won</span></div>
+    <div class="stat"><b id="sRate">–</b><span>Win rate</span></div>
+  </div>
+  <div class="two">
+    <div class="panel"><h3>Expected cycles</h3><p class="sub">Recurring programmes not open yet. Prepare before the window opens.</p><div class="mini" id="watch"></div></div>
+    <div class="panel"><h3>Your pipeline</h3><p class="sub">Where your applications stand.</p><div class="bars" id="pbars"></div></div>
+  </div>
+  <div class="panel" id="inboxPanel" hidden style="margin-bottom:28px"><h3>Found in your inbox</h3><p class="sub" id="inboxSub">Claude read recent email subjects and previews. Review before adding.</p><div class="mini" id="inboxList"></div></div>
+</section>
+
+<style>
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.search{flex:1 1 260px;min-height:48px;padding:0 16px;border-radius:var(--r-md);border:1px solid var(--border);background:var(--surface);font-size:16px}
+.sel{min-height:48px;padding:0 12px;border-radius:var(--r-md);border:1px solid var(--border);background:var(--surface);font-size:15px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:thin}
+.chip{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;margin-bottom:32px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--sh);transition:transform .2s var(--ease)}
+.card:hover{transform:translateY(-2px)}
+.ct{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}
+.card h3{font-size:17px;font-weight:700;line-height:1.3}
+.card h3 button{all:unset;cursor:pointer}.card h3 button:focus-visible{outline:3px solid var(--primary)}
+.org{font-size:14px;color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--surface2);display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.due{font-weight:700;font-size:13px;padding:5px 10px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
+.due.hot{color:var(--hot)}.due.warm{color:var(--warm)}.due.cool{color:var(--primary)}.due.est{color:var(--muted);border-style:dashed}.due.closed{color:var(--muted);border-color:var(--border)}
+.cf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;padding-top:4px}
+.track{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-weight:700;font-size:14px;cursor:pointer}
+.track.on{background:var(--primary);color:var(--onP);border-color:var(--primary)}
+.blank{grid-column:1/-1;text-align:center;padding:48px 16px;color:var(--muted);background:var(--surface);border:1px dashed var(--border);border-radius:var(--r-lg)}
+.blank b{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
+</style>
+<section id="v-explore" hidden>
+  <div class="head"><div><h1>Explore</h1><p>Every opportunity in your feed — filter, search, and start tracking.</p></div></div>
+  <div class="tools">
+    <input class="search" id="q" type="search" placeholder="Search title, organisation, eligibility…" aria-label="Search opportunities">
+    <select class="sel" id="sort" aria-label="Sort"><option value="deadline">Deadline: soonest</option><option value="new">Newest added</option><option value="az">A to Z</option></select>
+    <label class="chip" style="cursor:pointer"><input type="checkbox" id="showClosed" style="width:18px;height:18px;accent-color:var(--primary)"> Show closed</label>
+  </div>
+  <div class="chips" id="cats" role="group" aria-label="Category"></div>
+  <div class="grid" id="feed"></div>
+</section>
+
+<style>
+.kanban{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,1fr);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:20px;margin-bottom:24px}
+.col{scroll-snap-align:start;background:var(--surface2);border-radius:var(--r-lg);padding:12px;display:flex;flex-direction:column;gap:10px;min-height:200px}
+.col h3{font-size:15px;font-weight:800;display:flex;justify-content:space-between;padding:4px 4px 2px}
+.col h3 span{color:var(--muted);font-variant-numeric:tabular-nums}
+.kc{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:12px;display:flex;flex-direction:column;gap:8px}
+.kc button.tt{all:unset;cursor:pointer;font-weight:700;line-height:1.3}
+.kc .prog{height:6px;border-radius:999px;background:var(--surface2);overflow:hidden}.kc .prog i{display:block;height:100%;background:var(--ok)}
+.kc select{min-height:40px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);padding:0 8px;font-size:14px}
+.kc small{color:var(--muted);font-size:13px}
+.cempty{color:var(--muted);font-size:14px;text-align:center;padding:16px 4px}
+</style>
+<section id="v-pipeline" hidden>
+  <div class="head"><div><h1>Pipeline</h1><p>Move each application forward. Checklists and notes live inside each card.</p></div><button class="btn s" data-act="csv">Download CSV</button></div>
+  <div class="kanban" id="kanban"></div>
+</section>
+
+<style>
+.src{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px;margin-bottom:24px}
+.sg{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:18px}
+.sg h3{font-size:17px;font-weight:800;margin-bottom:10px;display:flex;gap:8px;align-items:center}
+.sg ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.sg li a{display:block;padding:9px 10px;border-radius:10px;text-decoration:none;color:var(--ink)}
+.sg li a:hover{background:var(--surface2)}
+.sg li b{font-weight:700;font-size:15px}.sg li span{display:block;font-size:13px;color:var(--muted)}
+.ritual{background:var(--board);color:var(--boardInk);border-radius:var(--r-xl);padding:clamp(18px,3vw,28px);margin-bottom:28px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:24px}
+.ritual h2{font-size:24px;font-weight:800}.ritual p{color:var(--boardMuted);margin:8px 0 0}
+.ritual ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px}
+@media(max-width:760px){.ritual{grid-template-columns:1fr}}
+</style>
+<section id="v-sources" hidden>
+  <div class="head"><div><h1>Where opportunities come from</h1><p>The best places to find each kind of opportunity. Spot one, then paste it into Runway and Claude fills in the details.</p></div></div>
+  <div class="ritual">
+    <div><h2>The Sunday sweep</h2><p>Twenty minutes a week keeps the radar full. Do it the same time every week.</p></div>
+    <ol>
+      <li>Skim Opportunities For Africans and Opportunity Desk “deadlines approaching” — paste anything relevant into Runway.</li>
+      <li>Check Devpost, MLH and DoraHacks for hackathons that close in the next 3 weeks.</li>
+      <li>Hit “Scan Gmail” on Radar to catch newsletters and invites you missed.</li>
+      <li>Run a fit check on anything new; drop what scores under 40.</li>
+      <li>Export to calendar so the 7-day and 1-day reminders reach your phone.</li>
+    </ol>
+  </div>
+  <div class="src" id="srcGrid"></div>
+</section>
+</main>
+
+<button class="btn p fab" data-act="add" aria-label="Add opportunity">+ Add</button>
+<nav class="tabs" aria-label="Main">
+  <a href="#radar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg>Radar</a>
+  <a href="#explore"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Explore</a>
+  <a href="#pipeline"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg>Pipeline</a>
+  <a href="#sources"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg>Sources</a>
+</nav>
+
+<style>
+dialog{border:0;padding:0;border-radius:var(--r-xl);background:var(--surface);color:var(--ink);width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 32px);box-shadow:var(--shL)}
+dialog::backdrop{background:rgba(5,15,14,.55)}
+@media(max-width:600px){dialog{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:var(--r-xl) var(--r-xl) 0 0;max-height:92dvh}}
+.dh{position:sticky;top:0;background:var(--surface);padding:18px 20px 12px;border-bottom:1px solid var(--border);display:flex;gap:12px;justify-content:space-between;align-items:flex-start;z-index:2}
+.dh h2{font-size:22px;font-weight:800}
+.x{width:44px;height:44px;border-radius:50%;border:0;background:var(--surface2);cursor:pointer;font-size:20px;flex:none}
+.db{padding:16px 20px 24px;display:flex;flex-direction:column;gap:16px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kv div{background:var(--surface2);border-radius:var(--r-md);padding:10px 12px}
+.kv small{display:block;font-size:12.5px;color:var(--muted);font-weight:600}.kv b{font-size:15px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-weight:600;font-size:14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--onP)}
+.lbl{font-weight:700;font-size:14px;margin-bottom:6px;display:block}
+.fld{width:100%;min-height:48px;padding:10px 14px;border-radius:var(--r-md);border:1px solid var(--border);background:var(--surface);font-size:16px}
+textarea.fld{min-height:96px;resize:vertical;line-height:1.5}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:520px){.frow{grid-template-columns:1fr}}
+.checks{display:flex;flex-direction:column;gap:4px}
+.ck{display:flex;gap:10px;align-items:center;padding:6px 4px;border-radius:8px}
+.ck input{width:20px;height:20px;accent-color:var(--ok);flex:none}
+.ck span{flex:1}.ck.done span{text-decoration:line-through;color:var(--muted)}
+.ck button{border:0;background:none;color:var(--muted);cursor:pointer;width:36px;height:36px;border-radius:8px;font-size:18px}
+.addck{display:flex;gap:8px}
+.fit{border:1px solid var(--border);border-radius:var(--r-lg);padding:14px;display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:start}
+.ring{width:72px;height:72px}
+.fit ul{margin:6px 0 0;padding-left:18px;font-size:14px}.fit p{margin:0;font-size:14px;color:var(--muted)}
+.paste{background:var(--surface2);border-radius:var(--r-lg);padding:14px;display:flex;flex-direction:column;gap:10px}
+.note{font-size:13px;color:var(--muted)}
+.err{color:var(--hot);font-size:14px;font-weight:600}
+.foot{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:14px}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;font-size:15px;display:flex;gap:12px;align-items:center;z-index:100;transition:all .25s var(--ease);pointer-events:none;max-width:calc(100vw - 32px)}
+.toast.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
+.toast button{background:none;border:0;color:var(--primary);font-weight:800;cursor:pointer;min-height:36px;filter:brightness(1.6)}
+@media(min-width:761px){.toast{bottom:28px}}
+</style>
+<dialog id="dlg" aria-labelledby="dlgTitle"><div id="dlgBody"></div></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastTxt"></span><button id="toastUndo" hidden>Undo</button></div>
+
+<script>
+{
+const CATS={
+ scholarship:{l:'Scholarship',c:'#0B7A6E'},fellowship:{l:'Fellowship',c:'#2F6FD6'},hackathon:{l:'Hackathon',c:'#C8402B'},
+ internship:{l:'Internship',c:'#6B4FD8'},grant:{l:'Grant & funding',c:'#B7791F'},accelerator:{l:'Accelerator',c:'#9C4221'},
+ conference:{l:'Funded conference',c:'#2C7A7B'},travel:{l:'Travel grant',c:'#3182CE'},ambassador:{l:'Ambassador',c:'#D53F8C'},
+ research:{l:'Research',c:'#4A5568'},competition:{l:'Competition',c:'#DD6B20'}};
+const STAGES=[['saved','Saved'],['preparing','Preparing'],['applied','Applied'],['interview','Interview'],['won','Won'],['lost','Not this time']];
+const SL=Object.fromEntries(STAGES);
+const OWNER_PROFILE="";
+const S={opps:[],track:{},profile:'',cat:'all',q:'',sort:'deadline',closed:false,view:'radar',inbox:[]};
+let db=null,uid=null,sample=null,downloads=null,mcp=null,isOwner=false,mode='loading',openId=null;
+const $=s=>document.querySelector(s);
+const STANDALONE=!window.claude;
+const use=n=>{try{return Promise.resolve(window.claude?window.claude.use(n):null).catch(()=>null)}catch{return Promise.resolve(null)}};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>/^https:\/\//i.test(String(u||''))?String(u):'';
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function parseD(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s||''))return null;const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)}
+function daysLeft(s){const d=parseD(s);if(!d)return null;const t=parseD(todayStr());return Math.round((d-t)/864e5)}
+const fmtD=s=>{const d=parseD(s);return d?d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):''};
+const isClosed=o=>{const n=daysLeft(o.deadline);return n!==null&&n<0&&!o.rolling&&!o.estimated};
+function dueInfo(o){const n=daysLeft(o.deadline);
+ if(o.rolling&&n===null)return{cls:'cool',t:'Rolling'};
+ if(n===null)return{cls:'est',t:'Date TBC'};
+ if(o.estimated)return{cls:'est',t:'Expected '+fmtD(o.deadline).replace(/ \d{4}$/,'')};
+ if(n<0)return{cls:'closed',t:'Closed'};
+ if(n===0)return{cls:'hot',t:'Closes today'};
+ return{cls:n<=3?'hot':n<=14?'warm':'cool',t:n===1?'1 day left':n+' days left'}}
+const trackOf=id=>S.track[id]||null;
+const catOf=k=>CATS[k]||{l:'Other',c:'#718096'};
+
+/* ---------- storage ---------- */
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem('runway.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('runway.'+k,JSON.stringify(v))}catch{}}};
+const chains={};
+function queue(key,fn){const p=(chains[key]||Promise.resolve()).then(fn,fn);chains[key]=p.catch(()=>{});return p}
+async function putOpp(o){if(mode==='live')return queue('o'+o.id,()=>db.collection('opps').doc(o.id).set(o));
+ const i=S.opps.findIndex(x=>x.id===o.id);if(i>=0)S.opps[i]=o;else S.opps.push(o);LS.set('opps',S.opps);render()}
+async function delOpp(id){if(mode==='live')return queue('o'+id,()=>db.collection('opps').doc(id).delete());
+ S.opps=S.opps.filter(x=>x.id!==id);LS.set('opps',S.opps);render()}
+async function putTrack(id,t){
+ if(t)S.track[id]=t;else delete S.track[id];render();
+ if(mode==='live'&&uid){const ref=db.doc('data/users/'+uid+'/t_'+id);return queue('t'+id,()=>t?ref.set(t):ref.delete())}
+ LS.set('track',S.track)}
+async function putProfile(text){S.profile=text;if(mode==='live'&&uid)return queue('profile',()=>db.doc('data/users/'+uid+'/profile').set({text}));LS.set('profile',text)}
+async function seedLocal(){if(LS.get('opps',null))return;try{const r=await fetch('data/opportunities.json',{cache:'no-store'});if(r.ok){const a=await r.json();if(Array.isArray(a)){LS.set('opps',a);if(mode==='local'){S.opps=a;render()}}}}catch{}}
+function goLocal(why){if(mode==='live')return;mode='local';S.opps=LS.get('opps',[]);seedLocal();S.track=LS.get('track',{});S.profile=LS.get('profile','');
+ $('#mode').className='mode';$('#modeTxt').textContent=STANDALONE?'Saved in this browser':'Saved on this device';if(why)toast(why);render()}
+
+async function boot(){
+ const loadTimer=setTimeout(()=>{if(mode==='loading')goLocal('Couldn’t reach your saved data — working on this device for now.')},10000);
+ db=await use('db');
+ if(!db){clearTimeout(loadTimer);goLocal();}
+ else{
+  const user=await use('user');
+  if(user){try{uid=await user.id()}catch{} try{isOwner=!!(await user.isOwner())}catch{}}
+  db.collection('opps').onSnapshot(snap=>{
+   if(mode==='loading'||mode==='local'){mode='live';$('#mode').className='mode live';$('#modeTxt').textContent='Synced'}
+   if(!snap.metadata.fromCache)clearTimeout(loadTimer);
+   S.opps=snap.docs.map(d=>({...d.data(),id:d.id}));render()},
+   e=>{clearTimeout(loadTimer);goLocal('Live sync stopped — changes now save on this device.')});
+  if(uid){db.collection('data/users/'+uid).onSnapshot(snap=>{const t={};let prof='';
+    for(const d of snap.docs){if(d.id.startsWith('t_'))t[d.id.slice(2)]=d.data();else if(d.id==='profile')prof=d.data().text||''}
+    S.track=t;S.profile=prof;render()},()=>{})}
+ }
+ sample=await use('sample');if(!sample&&STANDALONE)sample=await aiShim();
+ if(STANDALONE){downloads={async save({filename,data}){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);return{status:'saved'}}}}
+ if(!STANDALONE)downloads=await use('downloads');
+ mcp=await use('mcp');
+ if(!downloads){$('#icsBtn').hidden=true;document.querySelectorAll('[data-act=csv]').forEach(b=>b.hidden=true)}
+ if(mcp&&sample)$('#inboxBtn').hidden=false;
+ render();
+}
+
+async function aiShim(){try{const r=await fetch('/api/ai');if(!r.ok)return null;const j=await r.json();if(!j.enabled)return null}catch{return null}
+ return{json:async(prompt,opts={})=>{const r=await fetch('/api/ai',{method:'POST',headers:{'content-type':'application/json','x-runway-key':LS.get('aikey','')},body:JSON.stringify({prompt,tier:opts.modelTier==='quick'?'quick':'default'})});
+  if(r.status===429)throw{code:'rate_limited'};if(r.status===401)throw{code:'passcode',message:'Wrong or missing AI passcode — add it under “Edit my profile”.'};if(!r.ok)throw{code:'error'};return(await r.json()).value}}}
+/* ---------- render ---------- */
+function render(){renderRadar();renderExplore();renderPipeline();if(openId&&$('#dlg').open&&$('#dlg').dataset.kind==='detail')renderDetail(openId)}
+function flap(n){const s=n===null?'--':String(Math.max(0,n)).padStart(2,'0');return '<span class="flap">'+[...s].map(c=>'<b>'+c+'</b>').join('')+'</span>'}
+function renderRadar(){
+ const open=S.opps.filter(o=>!o.estimated&&daysLeft(o.deadline)!==null&&daysLeft(o.deadline)>=0&&daysLeft(o.deadline)<=45&&!['won','lost'].includes(trackOf(o.id)?.status))
+  .sort((a,b)=>daysLeft(a.deadline)-daysLeft(b.deadline));
+ const week=open.filter(o=>daysLeft(o.deadline)<=14).length;
+ $('#radarTitle').textContent=open.length?(week?week+(week===1?' gate closes':' gates close')+' in the next 14 days':'Nothing urgent — '+open.length+' coming up'):'Gates closing soon';
+ $('#boardRows').innerHTML=open.length?open.slice(0,10).map(o=>{const n=daysLeft(o.deadline),c=catOf(o.cat),t=trackOf(o.id);
+  return '<button class="row '+(n<=3?'hot':n<=14?'warm':'')+'" data-open="'+esc(o.id)+'"><div>'+flap(n)+'<div class="flap-u">'+(n===0?'today':n===1?'day':'days')+'</div></div><div><div class="rt">'+esc(o.title)+'</div><div class="rs">'+esc(o.org||c.l)+' · '+esc(fmtD(o.deadline))+'</div></div><span class="rtag">'+(t?esc(SL[t.status]):esc(c.l))+'</span></button>'}).join('')
+  :(mode==='loading'?'<div class="empty">Loading opportunities…</div>':'<div class="empty">No deadlines in the next 45 days. Add one, or check Sources for fresh openings.</div>');
+ const tr=Object.values(S.track),cnt=s=>tr.filter(t=>s.includes(t.status)).length;
+ const won=cnt(['won']),lost=cnt(['lost']);
+ $('#sTrack').textContent=tr.length;$('#sApplied').textContent=cnt(['applied','interview','won','lost']);$('#sWon').textContent=won;
+ $('#sRate').textContent=won+lost?Math.round(won/(won+lost)*100)+'%':'–';
+ const est=S.opps.filter(o=>o.estimated||(!o.deadline&&!o.rolling)).sort((a,b)=>(a.deadline||'9').localeCompare(b.deadline||'9'));
+ $('#watch').innerHTML=est.length?est.slice(0,6).map(o=>'<button class="mi" data-open="'+esc(o.id)+'"><b>'+esc(o.title)+'</b><span>'+esc(o.deadline?'~'+fmtD(o.deadline):(o.dateNote||'Date TBC'))+'</span></button>').join(''):'<p class="note">Nothing on the watchlist yet. Mark a deadline as “estimated” to put it here.</p>';
+ const max=Math.max(1,...STAGES.map(([k])=>cnt([k])));
+ $('#pbars').innerHTML=STAGES.map(([k,l])=>{const v=cnt([k]);return '<div class="bar"><span>'+l+'</span><div><i style="width:'+(v/max*100)+'%;'+(k==='won'?'background:var(--ok)':k==='lost'?'background:var(--muted)':'')+'"></i></div><em>'+v+'</em></div>'}).join('');
+ renderInbox();
+}
+function renderExplore(){
+ const counts={};S.opps.forEach(o=>counts[o.cat]=(counts[o.cat]||0)+1);
+ $('#cats').innerHTML='<button class="chip" data-cat="all" aria-pressed="'+(S.cat==='all')+'">All <span class="num">'+S.opps.length+'</span></button>'+
+  Object.entries(CATS).filter(([k])=>counts[k]).map(([k,c])=>'<button class="chip" data-cat="'+k+'" aria-pressed="'+(S.cat===k)+'"><i class="dot" style="background:'+c.c+'"></i>'+c.l+' <span class="num">'+counts[k]+'</span></button>').join('');
+ const q=S.q.trim().toLowerCase();
+ let list=S.opps.filter(o=>(S.cat==='all'||o.cat===S.cat)&&(S.closed||!isClosed(o))&&(!q||[o.title,o.org,o.eligibility,o.value,o.where].join(' ').toLowerCase().includes(q)));
+ const key=o=>{const n=daysLeft(o.deadline);return isClosed(o)?1e6+(-n):n===null?5e5:o.estimated?n+1e3:n};
+ list.sort(S.sort==='az'?(a,b)=>a.title.localeCompare(b.title):S.sort==='new'?(a,b)=>(b.addedAt||0)-(a.addedAt||0):(a,b)=>key(a)-key(b));
+ $('#feed').innerHTML=list.length?list.map(card).join(''):(S.opps.length?'<div class="blank"><b>No matches</b>Try another category or clear your search.</div>':'<div class="blank"><b>Your feed is empty</b>Add your first opportunity — paste a flyer or link and Claude fills in the rest.<br><br><button class="btn p" data-act="add">+ Add opportunity</button></div>');
+}
+function card(o){const c=catOf(o.cat),d=dueInfo(o),t=trackOf(o.id);
+ return '<article class="card"><div class="ct"><span class="tag"><i class="dot" style="background:'+c.c+'"></i>'+c.l+'</span><span class="due '+d.cls+'">'+esc(d.t)+'</span></div>'+
+ '<div><h3><button data-open="'+esc(o.id)+'">'+esc(o.title)+'</button></h3><div class="org">'+esc(o.org||'')+'</div></div>'+
+ '<div class="meta">'+(o.value?'<span class="tag">'+esc(o.value)+'</span>':'')+(o.where?'<span class="tag">'+esc(o.where)+'</span>':'')+'</div>'+
+ '<div class="cf"><button class="btn t" data-open="'+esc(o.id)+'">Details</button><button class="track'+(t?' on':'')+'" data-track="'+esc(o.id)+'" aria-pressed="'+!!t+'">'+(t?'✓ '+esc(SL[t.status]):'+ Track')+'</button></div></article>'}
+function renderPipeline(){
+ $('#kanban').innerHTML=STAGES.map(([k,l])=>{const items=S.opps.filter(o=>trackOf(o.id)?.status===k).sort((a,b)=>(a.deadline||'9').localeCompare(b.deadline||'9'));
+  return '<div class="col"><h3>'+l+' <span>'+items.length+'</span></h3>'+(items.length?items.map(o=>{const t=trackOf(o.id),tasks=t.tasks||[],done=tasks.filter(x=>x.done).length,d=dueInfo(o);
+   return '<div class="kc"><button class="tt" data-open="'+esc(o.id)+'">'+esc(o.title)+'</button><small>'+esc(o.org||catOf(o.cat).l)+' · <span class="due '+d.cls+'" style="border:0;padding:0">'+esc(d.t)+'</span></small>'+
+   (tasks.length?'<div class="prog" title="'+done+' of '+tasks.length+' tasks"><i style="width:'+(done/tasks.length*100)+'%"></i></div><small>'+done+'/'+tasks.length+' checklist</small>':'')+
+   '<select data-move="'+esc(o.id)+'" aria-label="Move stage">'+STAGES.map(([k2,l2])=>'<option value="'+k2+'"'+(k2===k?' selected':'')+'>'+l2+'</option>').join('')+'<option value="__untrack">Stop tracking</option></select></div>'}).join(''):'<div class="cempty">'+(k==='saved'?'Tap “+ Track” on any opportunity.':'Empty')+'</div>')+'</div>'}).join('');
+}
+
+/* ---------- sources (static, curated) ---------- */
+const SOURCES=[
+ ['All-in-one feeds for Africans','#0B7A6E',[['Opportunities For Africans','https://www.opportunitiesforafricans.com/','Scholarships, fellowships, grants — check its deadline posts weekly'],['Opportunity Desk','https://opportunitydesk.org/','Global list with a “Deadlines approaching” filter'],['Youth Hub Africa','https://opportunities.youthhubafrica.org/','Nigeria-heavy student opportunities'],['Opportunities for Youth','https://opportunitiesforyouth.org/','Competitions, conferences, youth programmes'],['Global South Opportunities','https://www.globalsouthopportunities.com/','Fellowships and funded programmes']]],
+ ['Scholarships','#2F6FD6',[['Scholars4Dev','https://www.scholars4dev.com/','International scholarships, sorted by deadline'],['Scholar.africa','https://scholar.africa/','Verified database of 400+ scholarships for Africans'],['After School Africa','https://www.afterschoolafrica.com/','Undergraduate and postgraduate awards'],['Funds for Individuals','https://fundsforindividuals.fundsforngos.org/','Grants and awards for individuals']]],
+ ['Hackathons & competitions','#C8402B',[['Devpost','https://devpost.com/hackathons','Online hackathons with cash prizes — filter “Online”'],['MLH','https://mlh.io/','Student hackathon season + Global Hack Weeks'],['DoraHacks','https://dorahacks.io/','Web3 and AI hackathons and grants'],['Devfolio','https://devfolio.co/','Student and Web3 hackathons'],['lablab.ai','https://lablab.ai/event','AI hackathons, many remote'],['Zindi','https://zindi.africa/competitions','African data science competitions with prizes'],['Kaggle','https://www.kaggle.com/competitions','ML competitions']]],
+ ['Internships','#6B4FD8',[['SpeedyApply 2027 SWE list','https://github.com/speedyapply/2027-SWE-College-Jobs','Daily-updated big-tech internship list (USA + international)'],['SimplifyJobs on GitHub','https://github.com/SimplifyJobs','Community-maintained internship lists'],['Google Careers — students','https://www.google.com/about/careers/applications/students/','EMEA intern roles open around September'],['Handshake','https://joinhandshake.com/','Student jobs and internships']]],
+ ['Fellowships & open source','#2C7A7B',[['MLH Fellowship','https://fellowship.mlh.io/','12-week remote programme, batches year-round'],['Outreachy','https://www.outreachy.org/','Paid remote open-source internships, twice a year'],['Google Summer of Code','https://summerofcode.withgoogle.com/','Contributor applications around March'],['LFX Mentorship','https://mentorship.lfx.linuxfoundation.org/','Linux Foundation mentorships'],['ProFellow','https://www.profellow.com/','Fellowship database']]],
+ ['Funding, accelerators & ambassadors','#B7791F',[['TEFConnect (Tony Elumelu Foundation)','https://www.tefconnect.com/','$5,000 seed grant, opens every January'],['Google for Startups','https://startup.google.com/programs/','Accelerators incl. Africa cohorts'],['Microsoft Imagine Cup','https://imaginecup.microsoft.com/','Startup competition with a student category'],['F6S','https://www.f6s.com/programs','Accelerator and grant directory'],['Microsoft Student Ambassadors','https://studentambassadors.microsoft.com/','Rolling applications, reviewed quarterly'],['GitHub Campus Experts','https://education.github.com/campus_experts','Applications open each July'],['Deep Learning Indaba','https://deeplearningindaba.com/','Africa’s ML gathering, with travel grants']]]];
+$('#srcGrid').innerHTML=SOURCES.map(([h,c,items])=>'<div class="sg"><h3><i class="dot" style="background:'+c+'"></i>'+h+'</h3><ul>'+items.map(([n,u,w])=>'<li><a href="'+u+'" target="_blank" rel="noopener"><b>'+n+' ↗</b><span>'+w+'</span></a></li>').join('')+'</ul></div>').join('');
+
+/* ---------- detail ---------- */
+function openDlg(kind,html){const d=$('#dlg');d.dataset.kind=kind;$('#dlgBody').innerHTML=html;if(!d.open)d.showModal()}
+function renderDetail(id){const o=S.opps.find(x=>x.id===id);if(!o){$('#dlg').close();return}
+ openId=id;const c=catOf(o.cat),d=dueInfo(o),t=trackOf(id),tasks=t?.tasks||[],u=safeUrl(o.url),fit=t?.fit;
+ const scroll=$('#dlg').scrollTop;
+ openDlg('detail','<div class="dh"><div><span class="tag" style="margin-bottom:8px"><i class="dot" style="background:'+c.c+'"></i>'+c.l+'</span><h2 id="dlgTitle">'+esc(o.title)+'</h2><div class="org">'+esc(o.org||'')+'</div></div><button class="x" data-act="close" aria-label="Close">×</button></div>'+
+ '<div class="db"><div class="kv"><div><small>Deadline</small><b>'+(o.deadline?esc(fmtD(o.deadline)):o.rolling?'Rolling':'TBC')+'</b><br><span class="due '+d.cls+'" style="display:inline-block;margin-top:6px">'+esc(d.t)+'</span></div>'+
+ (o.value?'<div><small>Value / prize</small><b>'+esc(o.value)+'</b></div>':'')+(o.where?'<div><small>Where</small><b>'+esc(o.where)+'</b></div>':'')+'</div>'+
+ (o.dateNote?'<p class="note" style="margin:0">'+esc(o.dateNote)+'</p>':'')+
+ (o.eligibility?'<div><span class="lbl">Eligibility & notes</span><div style="white-space:pre-wrap">'+esc(o.eligibility)+'</div></div>':'')+
+ '<div style="display:flex;gap:8px;flex-wrap:wrap">'+(u?'<a class="btn p" href="'+esc(u)+'" target="_blank" rel="noopener">Open official page ↗</a>':'')+'<button class="btn s" data-act="share">Copy for WhatsApp</button></div>'+
+ '<div><span class="lbl">Status</span><div class="seg">'+STAGES.map(([k,l])=>'<button data-stage="'+k+'" aria-pressed="'+(t?.status===k)+'">'+l+'</button>').join('')+(t?'<button data-stage="__untrack" style="color:var(--hot)">Untrack</button>':'')+'</div></div>'+
+ (sample?'<div><span class="lbl">Fit check</span>'+(fit?fitHtml(fit):'<p class="note" style="margin:0 0 8px">Claude compares this opportunity with your profile and builds a checklist.</p>')+'<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn s" data-act="fit">'+(fit?'Re-check fit':'Check my fit')+'</button><button class="btn t" data-act="profile">Edit my profile</button></div><div id="fitErr" class="err"></div></div>':'')+
+ '<div><span class="lbl">Checklist '+(tasks.length?'<span class="note">'+tasks.filter(x=>x.done).length+'/'+tasks.length+'</span>':'')+'</span><div class="checks">'+tasks.map((x,i)=>'<label class="ck'+(x.done?' done':'')+'"><input type="checkbox" data-ck="'+i+'"'+(x.done?' checked':'')+'><span>'+esc(x.t)+'</span><button data-rmck="'+i+'" aria-label="Remove task">×</button></label>').join('')+
+ '</div><form class="addck" id="addck"><input class="fld" name="t" placeholder="Add a task, e.g. Get recommendation letter" aria-label="New task"><button class="btn s">Add</button></form></div>'+
+ '<div><label class="lbl" for="notes">Notes</label><textarea class="fld" id="notes" placeholder="Essay ideas, contacts, what to mention…">'+esc(t?.notes||'')+'</textarea></div>'+
+ '<div class="foot"><button class="btn d" data-act="delete">Delete</button><button class="btn s" data-act="edit">Edit details</button></div></div>');
+ $('#dlg').scrollTop=scroll;
+}
+function fitHtml(f){const s=Math.max(0,Math.min(100,+f.score||0)),col=s>=70?'var(--ok)':s>=40?'var(--warm)':'var(--hot)',C=2*Math.PI*30;
+ return '<div class="fit"><svg class="ring" viewBox="0 0 72 72" role="img" aria-label="Fit score '+s+' of 100"><circle cx="36" cy="36" r="30" fill="none" stroke="var(--surface2)" stroke-width="8"/><circle cx="36" cy="36" r="30" fill="none" stroke="'+col+'" stroke-width="8" stroke-linecap="round" stroke-dasharray="'+(C*s/100)+' '+C+'" transform="rotate(-90 36 36)"/><text x="36" y="42" text-anchor="middle" font-size="18" font-weight="800" fill="currentColor">'+s+'</text></svg>'+
+ '<div><b>'+esc(f.verdict||'')+'</b>'+(f.reasons?.length?'<ul>'+f.reasons.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>':'')+(f.gaps?.length?'<p style="margin-top:6px"><b style="color:var(--ink)">Gaps:</b> '+f.gaps.map(esc).join(' · ')+'</p>':'')+'</div></div>'}
+
+/* ---------- add / edit ---------- */
+function formHtml(o){o=o||{};const opt=Object.entries(CATS).map(([k,c])=>'<option value="'+k+'"'+(o.cat===k?' selected':'')+'>'+c.l+'</option>').join('');
+ return '<div class="dh"><h2 id="dlgTitle">'+(o.id?'Edit opportunity':'Add opportunity')+'</h2><button class="x" data-act="close" aria-label="Close">×</button></div><form class="db" id="oform" novalidate>'+
+ (sample&&!o.id?'<div class="paste"><label class="lbl" for="pasteTxt" style="margin:0">Paste anything — a flyer’s text, tweet, email or link</label><textarea class="fld" id="pasteTxt" placeholder="e.g. Applications are now open for the 2027 … Deadline: 31 January 2027 …"></textarea><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn p" data-act="extract">Fill the form with Claude</button><span class="note" id="exNote">Check the details before saving.</span></div></div>':'')+
+ '<div><label class="lbl" for="f_title">Title</label><input class="fld" id="f_title" name="title" required value="'+esc(o.title)+'"><div class="err" id="e_title"></div></div>'+
+ '<div class="frow"><div><label class="lbl" for="f_org">Organisation</label><input class="fld" id="f_org" name="org" value="'+esc(o.org)+'"></div><div><label class="lbl" for="f_cat">Category</label><select class="fld" id="f_cat" name="cat">'+opt+'</select></div></div>'+
+ '<div class="frow"><div><label class="lbl" for="f_dl">Deadline</label><input class="fld" type="date" id="f_dl" name="deadline" value="'+esc(o.deadline)+'"></div><div style="display:flex;flex-direction:column;gap:6px;justify-content:flex-end"><label class="ck"><input type="checkbox" name="estimated"'+(o.estimated?' checked':'')+'><span>Date is estimated (expected cycle)</span></label><label class="ck"><input type="checkbox" name="rolling"'+(o.rolling?' checked':'')+'><span>Rolling / no fixed deadline</span></label></div></div>'+
+ '<div class="frow"><div><label class="lbl" for="f_val">Value / prize <span class="note">(optional)</span></label><input class="fld" id="f_val" name="value" value="'+esc(o.value)+'" placeholder="e.g. $5,000 seed grant"></div><div><label class="lbl" for="f_where">Where <span class="note">(optional)</span></label><input class="fld" id="f_where" name="where" value="'+esc(o.where)+'" placeholder="Remote, Lagos, Abroad…"></div></div>'+
+ '<div><label class="lbl" for="f_url">Official link</label><input class="fld" type="url" inputmode="url" id="f_url" name="url" value="'+esc(o.url)+'" placeholder="https://…"><div class="err" id="e_url"></div></div>'+
+ '<div><label class="lbl" for="f_el">Eligibility & notes <span class="note">(optional)</span></label><textarea class="fld" id="f_el" name="eligibility">'+esc(o.eligibility)+'</textarea></div>'+
+ '<div><label class="lbl" for="f_dn">Date note <span class="note">(optional)</span></label><input class="fld" id="f_dn" name="dateNote" value="'+esc(o.dateNote)+'" placeholder="e.g. Opens Jan 1, usually closes Mar 1"></div>'+
+ '<div class="foot"><button type="button" class="btn s" data-act="close">Cancel</button><button class="btn p" id="saveBtn">'+(o.id?'Save changes':'Save opportunity')+'</button></div></form>'}
+function openForm(o){openDlg('form',formHtml(o));$('#oform').dataset.id=o?.id||'';setTimeout(()=>($('#pasteTxt')||$('#f_title')).focus(),50)}
+function readForm(f){const g=n=>(f.elements[n]?.value||'').trim();return{title:g('title'),org:g('org'),cat:g('cat'),deadline:g('deadline'),estimated:f.elements.estimated.checked,rolling:f.elements.rolling.checked,value:g('value'),where:g('where'),url:g('url'),eligibility:g('eligibility'),dateNote:g('dateNote')}}
+function slug(s){return (s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48)||'opp')+'-'+Math.random().toString(36).slice(2,7)}
+
+/* ---------- AI ---------- */
+async function extract(btn){const txt=$('#pasteTxt').value.trim();const note=$('#exNote');if(!txt){note.textContent='Paste some text first.';note.className='err';return}
+ btn.disabled=true;btn.textContent='Reading…';note.className='note';note.textContent='Claude is reading it…';
+ try{const v=await sample.json('Extract one opportunity (scholarship, hackathon, fellowship, internship, grant, conference, etc.) from the text below. Today is '+todayStr()+'. Reply with JSON only, keys: title (string, include year/edition), org (string), cat (one of: '+Object.keys(CATS).join(', ')+'), deadline ("YYYY-MM-DD" or "" if not stated), estimated (true only if the date is inferred, not stated), rolling (bool), value (short, e.g. "$7,000 stipend", or ""), where (short, e.g. "Remote", "Lagos", or ""), url (only an https URL that appears in the text, else ""), eligibility (key eligibility and requirements, max 300 chars). Never invent facts not in the text.\n\nTEXT:\n'+txt.slice(0,8000),{modelTier:'quick'});
+  const f=$('#oform');if(!v||typeof v!=='object')throw 0;
+  const set=(n,val)=>{if(f.elements[n]&&val!=null&&val!=='')f.elements[n].value=String(val)};
+  set('title',v.title);set('org',v.org);if(CATS[v.cat])f.elements.cat.value=v.cat;if(/^\d{4}-\d{2}-\d{2}$/.test(v.deadline||''))set('deadline',v.deadline);
+  f.elements.estimated.checked=!!v.estimated;f.elements.rolling.checked=!!v.rolling;set('value',v.value);set('where',v.where);if(safeUrl(v.url))set('url',v.url);set('eligibility',v.eligibility);
+  note.textContent='Filled in. Check the details, then save.'}
+ catch(e){note.className='err';note.textContent=e?.code==='passcode'?e.message:e?.code==='rate_limited'?'Claude is busy — try again in a minute.':'Couldn’t read that. Fill the form by hand.'}
+ btn.disabled=false;btn.textContent='Fill the form with Claude'}
+async function fitCheck(btn){const o=S.opps.find(x=>x.id===openId);if(!o)return;
+ let prof=S.profile||(isOwner?OWNER_PROFILE:'');if(!prof){openProfile(true);return}
+ btn.disabled=true;btn.textContent='Checking…';$('#fitErr').textContent='';
+ try{const v=await sample.json('You are a blunt, practical opportunities coach for an African student. Score how well this applicant fits this opportunity. Today is '+todayStr()+'.\n\nAPPLICANT:\n'+prof+'\n\nOPPORTUNITY:\n'+JSON.stringify({title:o.title,org:o.org,category:catOf(o.cat).l,deadline:o.deadline,value:o.value,where:o.where,eligibility:o.eligibility})+'\n\nReply with JSON only: {"score": 0-100 integer (0-15 if clearly ineligible), "verdict": short phrase like "Strong fit" / "Worth a shot" / "Long shot" / "Likely ineligible", "reasons": up to 3 short strings, "gaps": up to 3 short strings, "checklist": 3-6 short concrete application tasks}.',{modelTier:'default'});
+  if(!v||typeof v!=='object')throw 0;
+  const t={...(trackOf(o.id)||{status:'saved',addedAt:Date.now()})};
+  t.fit={score:+v.score||0,verdict:String(v.verdict||''),reasons:(v.reasons||[]).slice(0,3).map(String),gaps:(v.gaps||[]).slice(0,3).map(String),at:Date.now()};
+  const have=new Set((t.tasks||[]).map(x=>x.t.toLowerCase()));
+  t.tasks=[...(t.tasks||[]),...(v.checklist||[]).slice(0,6).map(String).filter(x=>!have.has(x.toLowerCase())).map(x=>({t:x,done:false}))];
+  await putTrack(o.id,t);toast('Fit checked — checklist added')}
+ catch(e){const el=$('#fitErr');if(el)el.textContent=e?.code==='passcode'?e.message:e?.code==='rate_limited'?'Claude is busy — try again in a minute.':'Fit check failed. Try again.';btn.disabled=false;btn.textContent='Check my fit'}}
+function openProfile(thenFit){openDlg('profile','<div class="dh"><h2 id="dlgTitle">Your profile</h2><button class="x" data-act="close" aria-label="Close">×</button></div><form class="db" id="pform"><p class="note" style="margin:0">Used only for fit checks. Stored privately — other people with this page can’t see it.</p><label class="lbl" for="ptxt">About you</label><textarea class="fld" id="ptxt" style="min-height:180px" placeholder="Course, level, school, country, skills, projects, wins, goals, and anything that limits eligibility.">'+esc(S.profile||(isOwner?OWNER_PROFILE:''))+'</textarea>'+(STANDALONE?'<label class="lbl" for="aikey">AI passcode <span class="note">(only if you set APP_PASSCODE on Vercel)</span></label><input class="fld" id="aikey" type="password" autocomplete="off" value="'+esc(LS.get('aikey',''))+'">':'')+'<div class="foot"><span></span><button class="btn p">Save profile</button></div></form>');
+ $('#pform').dataset.back=thenFit?openId:''}
+
+/* ---------- Gmail scan ---------- */
+async function scanInbox(btn){btn.disabled=true;btn.textContent='Scanning…';$('#inboxPanel').hidden=false;$('#inboxSub').textContent='Searching the last 30 days of email…';$('#inboxList').innerHTML='';
+ try{const r=await mcp.callTool('Gmail','search_threads',{query:'newer_than:30d (scholarship OR fellowship OR hackathon OR internship OR grant OR "applications are open" OR "call for applications" OR "apply now" OR bootcamp OR ambassador)',pageSize:30,view:'THREAD_VIEW_SUMMARY'});
+  let p=r?.payload??r;if(typeof p==='string'){try{p=JSON.parse(p)}catch{}}
+  const threads=(p?.threads||[]).map(t=>{const m=(t.messages||[])[0]||{};return{subject:m.subject||'',snippet:m.snippet||'',from:m.sender||'',date:m.date||'',url:t.viewUrl||m.viewUrl||''}}).filter(t=>t.subject);
+  if(!threads.length){$('#inboxSub').textContent='No opportunity-like emails in the last 30 days.';return}
+  $('#inboxSub').textContent='Claude is picking out real opportunities…';
+  const v=await sample.json('These are email subjects and previews from a student’s inbox. Today is '+todayStr()+'. Pick only emails that announce a specific open opportunity the student could apply to (ignore receipts, newsletters without a specific call, rejections, and spam). For each, reply with JSON {"items":[{"i": index, "title": string, "org": string, "cat": one of '+Object.keys(CATS).join('|')+', "deadline": "YYYY-MM-DD" or "", "why": max 12 words}]}. Never invent deadlines.\n\n'+threads.map((t,i)=>i+'. '+t.subject+' — '+t.from+' — '+t.snippet).join('\n').slice(0,12000),{modelTier:'default'});
+  const known=new Set(S.opps.map(o=>o.title.toLowerCase()));
+  S.inbox=(v?.items||[]).filter(x=>threads[x.i]&&x.title&&!known.has(String(x.title).toLowerCase())).map(x=>({...x,mail:threads[x.i]}));
+  $('#inboxSub').textContent=S.inbox.length?S.inbox.length+' possible opportunities. Review before adding.':'Nothing new found — your feed already covers it.';renderInbox()}
+ catch(e){$('#inboxSub').textContent=e?.code==='server_not_connected'||e?.code==='not_connected'?'Connect Gmail in Claude settings to use this.':'Couldn’t scan Gmail right now'+(e?.message?' ('+e.message+')':'')+'.'}
+ finally{btn.disabled=false;btn.textContent='Scan Gmail'}}
+function renderInbox(){if(!S.inbox.length){$('#inboxList').innerHTML='';return}
+ $('#inboxList').innerHTML=S.inbox.map((x,i)=>'<div class="mi" style="cursor:default;flex-wrap:wrap"><div style="flex:1 1 220px"><b>'+esc(x.title)+'</b><div class="note">'+esc(x.why||x.mail.subject)+(x.deadline?' · '+esc(fmtD(x.deadline)):'')+'</div></div><div style="display:flex;gap:6px">'+(safeUrl(x.mail.url)?'<a class="btn t" href="'+esc(x.mail.url)+'" target="_blank" rel="noopener">Email ↗</a>':'')+'<button class="btn s" data-inbox="'+i+'">Add</button></div></div>').join('')}
+
+/* ---------- exports ---------- */
+function icsEsc(s){return String(s||'').replace(/\\/g,'\\\\').replace(/[,;]/g,m=>'\\'+m).replace(/\n/g,'\\n')}
+async function exportIcs(){const list=S.opps.filter(o=>o.deadline&&!isClosed(o)&&(trackOf(o.id)?!['won','lost'].includes(trackOf(o.id).status):true)&&(Object.keys(S.track).length?trackOf(o.id):true));
+ if(!list.length){toast('No upcoming deadlines to export');return}
+ const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+ const ev=list.map(o=>{const d=o.deadline.replace(/-/g,''),n=parseD(o.deadline);n.setDate(n.getDate()+1);const e=n.getFullYear()+String(n.getMonth()+1).padStart(2,'0')+String(n.getDate()).padStart(2,'0');
+  return ['BEGIN:VEVENT','UID:'+o.id+'@runway','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+e,'SUMMARY:'+icsEsc((o.estimated?'(Expected) ':'')+'Deadline: '+o.title),'DESCRIPTION:'+icsEsc([o.org,o.value,safeUrl(o.url)].filter(Boolean).join('\n')),
+  'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(o.title+' closes in 7 days'),'TRIGGER:-P7D','END:VALARM','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(o.title+' closes tomorrow'),'TRIGGER:-P1D','END:VALARM','END:VEVENT'].join('\r\n')}).join('\r\n');
+ const data='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Runway//Opportunity Tracker//EN\r\nCALSCALE:GREGORIAN\r\nX-WR-CALNAME:Runway deadlines\r\n'+ev+'\r\nEND:VCALENDAR\r\n';
+ try{await downloads.save({filename:'runway-deadlines.ics',data});toast(list.length+' deadlines exported with 7-day and 1-day reminders')}catch(e){if(e?.code!=='declined')toast('Couldn’t save the calendar file')}}
+async function exportCsv(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const rows=[['Title','Organisation','Category','Deadline','Estimated','Value','Where','Status','Fit score','Checklist done','Link','Notes']].concat(S.opps.map(o=>{const t=trackOf(o.id)||{};const tk=t.tasks||[];return[o.title,o.org,catOf(o.cat).l,o.deadline,o.estimated?'yes':'',o.value,o.where,t.status?SL[t.status]:'',t.fit?.score??'',tk.length?tk.filter(x=>x.done).length+'/'+tk.length:'',o.url,t.notes]}));
+ try{await downloads.save({filename:'runway-opportunities.csv',data:rows.map(r=>r.map(q).join(',')).join('\r\n')});toast('CSV saved')}catch(e){if(e?.code!=='declined')toast('Couldn’t save the CSV')}}
+
+/* ---------- toast ---------- */
+let tTimer;function toast(msg,undo){const t=$('#toast');$('#toastTxt').textContent=msg;const u=$('#toastUndo');u.hidden=!undo;u.onclick=()=>{undo();t.classList.remove('on')};t.classList.add('on');clearTimeout(tTimer);tTimer=setTimeout(()=>t.classList.remove('on'),undo?6000:3200)}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-act],[data-open],[data-track],[data-cat],[data-stage],[data-rmck],[data-inbox]');if(!el)return;
+ if(el.dataset.open){renderDetail(el.dataset.open);return}
+ if(el.dataset.track){const id=el.dataset.track;if(trackOf(id)){const old=trackOf(id);await putTrack(id,null);toast('Stopped tracking',()=>putTrack(id,old))}else{await putTrack(id,{status:'saved',addedAt:Date.now(),tasks:[]});toast('Saved to your pipeline')}return}
+ if(el.dataset.cat){S.cat=el.dataset.cat;renderExplore();return}
+ if(el.dataset.stage){const k=el.dataset.stage,t=trackOf(openId);if(k==='__untrack'){await putTrack(openId,null);return}
+  await putTrack(openId,{...(t||{addedAt:Date.now(),tasks:[]}),status:k,movedAt:Date.now()});if(k==='won')toast('Congratulations — logged as a win');return}
+ if(el.dataset.rmck!=null){e.preventDefault();const t={...trackOf(openId)};t.tasks=t.tasks.filter((_,i)=>i!=el.dataset.rmck);await putTrack(openId,t);return}
+ if(el.dataset.inbox!=null){const x=S.inbox[+el.dataset.inbox];if(!x)return;openForm({title:x.title,org:x.org,cat:CATS[x.cat]?x.cat:'scholarship',deadline:/^\d{4}-\d{2}-\d{2}$/.test(x.deadline||'')?x.deadline:'',eligibility:'From email: '+x.mail.subject+'\n'+x.mail.snippet});S.inbox.splice(+el.dataset.inbox,1);renderInbox();return}
+ const a=el.dataset.act;
+ if(a==='add')openForm();
+ else if(a==='close'){$('#dlg').close()}
+ else if(a==='edit')openForm(S.opps.find(x=>x.id===openId));
+ else if(a==='delete'){const o=S.opps.find(x=>x.id===openId),t=trackOf(openId);$('#dlg').close();await delOpp(o.id);if(t)await putTrack(o.id,null);toast('Deleted “'+o.title+'”',async()=>{await putOpp(o);if(t)await putTrack(o.id,t)})}
+ else if(a==='extract')extract(el);
+ else if(a==='fit')fitCheck(el);
+ else if(a==='profile')openProfile(false);
+ else if(a==='share'){const o=S.opps.find(x=>x.id===openId);const txt='*'+o.title+'*'+(o.org?' — '+o.org:'')+'\n'+(o.deadline?'Deadline: '+fmtD(o.deadline)+(o.estimated?' (expected)':'')+'\n':'')+(o.value?'Value: '+o.value+'\n':'')+(o.eligibility?o.eligibility.slice(0,220)+'\n':'')+(safeUrl(o.url)?'Apply: '+o.url:'');
+  try{await navigator.clipboard.writeText(txt);toast('Copied — paste it in WhatsApp')}catch{toast('Copy blocked — select the text manually')}}
+ else if(a==='ics')exportIcs();else if(a==='csv')exportCsv();else if(a==='inbox')scanInbox(el);
+});
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
+ if(f.id==='oform'){const v=readForm(f);let bad=false;$('#e_title').textContent='';$('#e_url').textContent='';
+  if(!v.title){$('#e_title').textContent='Give it a title so you can find it later.';bad=true}
+  if(v.url&&!safeUrl(v.url)){$('#e_url').textContent='Use the full link starting with https://';bad=true}
+  if(bad){f.querySelector('.err:not(:empty)').previousElementSibling.focus();return}
+  const id=f.dataset.id,prev=S.opps.find(x=>x.id===id);const o={...(prev||{}),...v,id:id||slug(v.title),addedAt:prev?.addedAt||Date.now(),updatedAt:Date.now()};
+  const b=$('#saveBtn');b.disabled=true;b.textContent='Saving…';
+  try{await putOpp(o);$('#dlg').close();toast(prev?'Changes saved':'Added to your feed');if(!prev)setTimeout(()=>renderDetail(o.id),250)}
+  catch(err){b.disabled=false;b.textContent='Try again';toast(err?.code==='quota_exceeded'?'Storage is full — delete old opportunities first.':'Couldn’t save — check your connection and try again.')}}
+ else if(f.id==='addck'){const t=f.elements.t.value.trim();if(!t)return;const tr={...(trackOf(openId)||{status:'saved',addedAt:Date.now()})};tr.tasks=[...(tr.tasks||[]),{t,done:false}];await putTrack(openId,tr);setTimeout(()=>$('#addck input')?.focus(),30)}
+ else if(f.id==='pform'){if($('#aikey'))LS.set('aikey',$('#aikey').value.trim());await putProfile($('#ptxt').value.trim());const back=f.dataset.back;toast('Profile saved');if(back)renderDetail(back);else $('#dlg').close()}
+});
+document.addEventListener('change',async e=>{const el=e.target;
+ if(el.dataset.ck!=null){const t={...trackOf(openId)};t.tasks=t.tasks.map((x,i)=>i==el.dataset.ck?{...x,done:el.checked}:x);await putTrack(openId,t);if(t.tasks.every(x=>x.done))toast('Checklist complete — ready to submit')}
+ else if(el.dataset.move){const id=el.dataset.move,v=el.value;if(v==='__untrack'){const old=trackOf(id);await putTrack(id,null);toast('Stopped tracking',()=>putTrack(id,old))}else{await putTrack(id,{...trackOf(id),status:v,movedAt:Date.now()});if(v==='won')toast('Congratulations — logged as a win')}}
+ else if(el.id==='sort'){S.sort=el.value;renderExplore()}else if(el.id==='showClosed'){S.closed=el.checked;renderExplore()}
+ else if(el.id==='notes'&&openId){const t={...(trackOf(openId)||{status:'saved',addedAt:Date.now(),tasks:[]})};if((t.notes||'')!==el.value){t.notes=el.value;await putTrack(openId,t);toast('Notes saved')}}
+});
+let qT;$('#q').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=e.target.value;renderExplore()},120)});
+$('#dlg').addEventListener('close',()=>{openId=null});
+$('#dlg').addEventListener('click',e=>{if(e.target===$('#dlg'))$('#dlg').close()});
+function route(){const v=(location.hash||'#radar').slice(1);S.view=['radar','explore','pipeline','sources'].includes(v)?v:'radar';
+ document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!=='v-'+S.view);
+ document.querySelectorAll('.nav a,.tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+S.view?'page':'false'));window.scrollTo(0,0)}
+addEventListener('hashchange',route);route();render();boot();
+}
+</script>
+</body>
+</html>
