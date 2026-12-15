@@ -1,6 +1,6 @@
 // Vercel serverless function: powers "Fill the form with Claude", "Check my fit" and other AI features.
 // Set ANTHROPIC_API_KEY in Vercel → Project → Settings → Environment Variables.
-// Optional: set APP_PASSCODE so strangers can't spend your API credits.
+// APP_PASSCODE is required too: without it the AI features stay off, so strangers can't spend your API credits.
 
 const MODELS = { quick: "claude-haiku-5-5", default: "claude-sonnet-5-5" };
 const hits = new Map(); // simple per-instance rate limit: 30 calls / 10 min per IP
@@ -9,10 +9,11 @@ export default async function handler(req, res) {
   const key = process.env.ANTHROPIC_API_KEY;
   const passcode = process.env.APP_PASSCODE || "";
 
-  if (req.method === "GET") return res.status(200).json({ enabled: Boolean(key) });
+  if (req.method === "GET") return res.status(200).json({ enabled: Boolean(key && passcode) });
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   if (!key) return res.status(503).json({ error: "AI is not configured" });
-  if (passcode && req.headers["x-runway-key"] !== passcode) return res.status(401).json({ error: "Bad passcode" });
+  if (!passcode) return res.status(503).json({ error: "Set APP_PASSCODE to turn on AI" });
+  if (req.headers["x-runway-key"] !== passcode) return res.status(401).json({ error: "Bad passcode" });
 
   const ip = String(req.headers["x-forwarded-for"] || "anon").split(",")[0].trim();
   const now = Date.now();
