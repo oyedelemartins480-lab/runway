@@ -314,7 +314,18 @@ async function putTrack(id,t){
  if(mode==='live'&&uid){const ref=db.doc('data/users/'+uid+'/t_'+id);return queue('t'+id,()=>t?ref.set(t):ref.delete())}
  LS.set('track',S.track)}
 async function putProfile(text){S.profile=text;if(mode==='live'&&uid)return queue('profile',()=>db.doc('data/users/'+uid+'/profile').set({text}));LS.set('profile',text)}
-async function seedLocal(){if(LS.get('opps',null))return;try{const r=await fetch('data/opportunities.json',{cache:'no-store'});if(r.ok){const a=await r.json();if(Array.isArray(a)){LS.set('opps',a);if(mode==='local'){S.opps=a;render()}}}}catch{}}
+// Feed ids shipped before merging existed. A browser that already has data has seen these, so one that was deleted stays deleted.
+const LEGACY_FEED=['airtel-tech-fellowship-2026','qnx-global-hackathon','atlassian-codegeist','mlh-fellowship-spring-2027','developerweek-2027-hackathon','outreachy-may-2027','imagine-cup-2027','tef-entrepreneurship-2027','gsoc-2027','deep-learning-indaba-2027','github-campus-experts-2027','google-swe-intern-emea-2028','microsoft-student-ambassadors'];
+// Bring in feed entries this browser has not seen. Never touches saved, edited or deleted entries, tracking or notes.
+async function seedLocal(){try{
+ const r=await fetch('data/opportunities.json',{cache:'no-store'});if(!r.ok)return;
+ const feed=await r.json();if(!Array.isArray(feed)||mode!=='local')return;
+ const first=!LS.get('opps',null),seen=new Set(LS.get('seen',null)||(first?[]:LEGACY_FEED)),have=new Set(S.opps.map(o=>o.id));
+ const fresh=feed.filter(o=>o&&o.id&&!seen.has(o.id)&&!have.has(o.id));
+ if(fresh.length){S.opps=[...S.opps,...fresh];LS.set('opps',S.opps)}
+ feed.forEach(o=>o&&o.id&&seen.add(o.id));LS.set('seen',[...seen]);
+ if(fresh.length){render();if(!first)toast(fresh.length===1?'1 new opportunity added':fresh.length+' new opportunities added')}
+}catch{}}
 function goLocal(why){if(mode==='live')return;mode='local';S.opps=LS.get('opps',[]);seedLocal();S.track=LS.get('track',{});S.profile=LS.get('profile','');
  $('#mode').className='mode';$('#modeTxt').textContent=STANDALONE?'Saved in this browser':'Saved on this device';if(why)toast(why);render()}
 

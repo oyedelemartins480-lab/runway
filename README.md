@@ -72,4 +72,4 @@ Edit `data/opportunities.json`. Each entry:
 }
 ```
 
-The starter feed only loads on a browser's first visit. To reload it, clear the site's storage.
+New entries reach every browser on its next visit. Saved, edited and deleted entries, pipeline and notes are never overwritten, so editing an existing entry only reaches new visitors. Never reuse an `id`.
