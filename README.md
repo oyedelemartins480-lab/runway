@@ -19,6 +19,9 @@ Never miss another deadline. Runway tracks scholarships, hackathons, fellowships
 index.html               the whole app (HTML + CSS + JS, no build step)
 data/opportunities.json  starter opportunities loaded on first visit
 api/ai.js                Vercel serverless function for the AI features
+api/config.js            public settings for accounts and sync
+supabase/setup.sql       database table and access rules for sync
+vendor/supabase.js       Supabase client, loaded only when sync is on
 ```
 
 ## Run locally
@@ -41,14 +44,22 @@ vercel dev
 
 1. Push this folder to a GitHub repo.
 2. In Vercel: **Add New → Project → Import** the repo. Framework preset: **Other**. No build command.
-3. **Settings → Environment Variables:** add `ANTHROPIC_API_KEY` (from console.anthropic.com). Optionally add `APP_PASSCODE`, then enter the same passcode in the app under *Edit my profile*.
-4. Redeploy. The AI buttons appear automatically once the key is set; without it the app still works fully, minus AI.
+3. **Settings → Environment Variables:** add `ANTHROPIC_API_KEY` (from console.anthropic.com). Also add `APP_PASSCODE` (any long phrase). AI stays off without it, so strangers can't spend your credit. Enter the same passcode in the app under *Edit my profile*.
+4. Redeploy. The AI buttons appear once both are set; without them the app still works fully, minus AI.
 
 ## How data is stored
 
-Opportunities, your pipeline, notes and profile are saved in your browser (`localStorage`), so each browser keeps its own copy. Use **Download CSV** to back up.
+Opportunities, your pipeline, notes and profile are saved in your browser (`localStorage`), so each browser keeps its own copy. Use **Download CSV** to back up. Turn on accounts (below) to sync across devices.
 
-Next upgrade idea: swap `localStorage` for Supabase or Firebase to sync across devices and share one feed with a team.
+## Accounts and sync (optional)
+
+People sign in with an emailed link, and their opportunities, pipeline, checklists and notes follow them to every device. The newest change to each item wins. Until this is set up, the sign-in button stays hidden.
+
+1. Create a project at supabase.com.
+2. **SQL Editor → New query:** paste `supabase/setup.sql` and run it.
+3. **Authentication → URL Configuration:** set the Site URL to your Runway address and add the same address, with a trailing `/`, to the redirect URLs.
+4. In Vercel, add `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the anon or publishable key, never the secret one), then redeploy.
+5. Before inviting other people, add your own SMTP sender under **Authentication → Emails**. Supabase's built-in sender is only meant for testing.
 
 ## Updating the starter feed
 

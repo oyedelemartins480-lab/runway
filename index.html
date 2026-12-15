@@ -76,6 +76,7 @@ button,input,select,textarea{font:inherit;color:inherit}
   </nav>
   <div class="sp"></div>
   <div class="mode" id="mode"><i></i><span id="modeTxt">Connecting…</span></div>
+  <button class="btn s" id="syncBtn" data-act="sync" hidden>Sign in to sync</button>
   <button class="btn p add-d" data-act="add">+ Add opportunity</button>
 </div></header>
 
@@ -305,15 +306,15 @@ const LS={get(k,d){try{return JSON.parse(localStorage.getItem('runway.'+k))??d}c
 const chains={};
 function queue(key,fn){const p=(chains[key]||Promise.resolve()).then(fn,fn);chains[key]=p.catch(()=>{});return p}
 async function putOpp(o){if(mode==='live')return queue('o'+o.id,()=>db.collection('opps').doc(o.id).set(o));
- const i=S.opps.findIndex(x=>x.id===o.id);if(i>=0)S.opps[i]=o;else S.opps.push(o);LS.set('opps',S.opps);render()}
+ const i=S.opps.findIndex(x=>x.id===o.id);if(i>=0)S.opps[i]=o;else S.opps.push(o);LS.set('opps',S.opps);touch('opp',o.id);render()}
 async function delOpp(id){if(mode==='live')return queue('o'+id,()=>db.collection('opps').doc(id).delete());
- S.opps=S.opps.filter(x=>x.id!==id);LS.set('opps',S.opps);render()}
+ S.opps=S.opps.filter(x=>x.id!==id);LS.set('opps',S.opps);touch('opp',id,true);render()}
 async function putTrack(id,t){
  if(!id)return;
  if(t)S.track[id]=t;else delete S.track[id];render();
  if(mode==='live'&&uid){const ref=db.doc('data/users/'+uid+'/t_'+id);return queue('t'+id,()=>t?ref.set(t):ref.delete())}
- LS.set('track',S.track)}
-async function putProfile(text){S.profile=text;if(mode==='live'&&uid)return queue('profile',()=>db.doc('data/users/'+uid+'/profile').set({text}));LS.set('profile',text)}
+ LS.set('track',S.track);touch('track',id,!t)}
+async function putProfile(text){S.profile=text;if(mode==='live'&&uid)return queue('profile',()=>db.doc('data/users/'+uid+'/profile').set({text}));LS.set('profile',text);touch('profile','me')}
 // Feed ids shipped before merging existed. A browser that already has data has seen these, so one that was deleted stays deleted.
 const LEGACY_FEED=['airtel-tech-fellowship-2026','qnx-global-hackathon','atlassian-codegeist','mlh-fellowship-spring-2027','developerweek-2027-hackathon','outreachy-may-2027','imagine-cup-2027','tef-entrepreneurship-2027','gsoc-2027','deep-learning-indaba-2027','github-campus-experts-2027','google-swe-intern-emea-2028','microsoft-student-ambassadors'];
 // Bring in feed entries this browser has not seen. Never touches saved, edited or deleted entries, tracking or notes.
@@ -326,8 +327,74 @@ async function seedLocal(){try{
  feed.forEach(o=>o&&o.id&&seen.add(o.id));LS.set('seen',[...seen]);
  if(fresh.length){render();if(!first)toast(fresh.length===1?'1 new opportunity added':fresh.length+' new opportunities added')}
 }catch{}}
-function goLocal(why){if(mode==='live')return;mode='local';S.opps=LS.get('opps',[]);seedLocal();S.track=LS.get('track',{});S.profile=LS.get('profile','');
+function goLocal(why){if(mode==='live')return;mode='local';S.opps=LS.get('opps',[]);seedLocal().then(initSync);S.track=LS.get('track',{});S.profile=LS.get('profile','');
  $('#mode').className='mode';$('#modeTxt').textContent=STANDALONE?'Saved in this browser':'Saved on this device';if(why)toast(why);render()}
+
+/* ---------- accounts and sync (optional, on when Supabase is configured) ---------- */
+// Every change is stamped in `meta`. Per item the newest change wins; deletions are kept as markers so they reach other devices.
+const SY={sb:null,user:null,busy:false,again:false,timer:0,last:0,failed:false,started:false};
+function touch(kind,id,del){const m=LS.get('meta',{}),k=kind+':'+id;m[k]={t:Math.max(Date.now(),(m[k]?.t||0)+1),...(del?{d:1}:{})};LS.set('meta',m);syncSoon()}
+function syncSoon(){if(!SY.user)return;clearTimeout(SY.timer);SY.timer=setTimeout(syncNow,800)}
+function localTime(meta,kind,id){const m=meta[kind+':'+id];if(m)return m.t;
+ if(kind==='opp')return S.opps.find(o=>o.id===id)?.updatedAt||0;
+ if(kind==='track'){const t=S.track[id];return t?(t.movedAt||t.addedAt||1):0}
+ return S.profile?1:0}
+function applyRow(r,meta){const gone=r.deleted;
+ if(r.kind==='opp'){S.opps=S.opps.filter(o=>o.id!==r.id);if(gone)LS.set('seen',[...new Set([...(LS.get('seen',null)||[]),r.id])]);else S.opps.push({...r.data,id:r.id})}
+ else if(r.kind==='track'){if(gone)delete S.track[r.id];else S.track[r.id]=r.data}
+ else if(r.kind==='profile')S.profile=String(r.data?.text||'');
+ meta[r.kind+':'+r.id]={t:+r.changed_at,...(gone?{d:1}:{})}}
+function pendingRows(meta,remote){const ids=new Set(Object.keys(meta));
+ S.opps.forEach(o=>o.updatedAt&&ids.add('opp:'+o.id));Object.keys(S.track).forEach(i=>ids.add('track:'+i));if(S.profile)ids.add('profile:me');
+ const rows=[];
+ for(const k of ids){const c=k.indexOf(':'),kind=k.slice(0,c),id=k.slice(c+1),t=localTime(meta,kind,id),gone=!!meta[k]?.d;
+  if(!t||(remote.has(k)&&remote.get(k)>=t))continue;
+  const data=gone?{}:kind==='opp'?S.opps.find(o=>o.id===id):kind==='track'?S.track[id]:{text:S.profile};
+  if(data)rows.push({user_id:SY.user.id,kind,id,data,deleted:gone,changed_at:t})}
+ return rows}
+async function syncNow(){if(!SY.user)return;if(!navigator.onLine){SY.failed=true;paintSync();return}if(SY.busy){SY.again=true;return}SY.busy=true;const me=SY.user.id;
+ try{const rows=[];
+  for(let from=0;;from+=1000){const{data,error}=await SY.sb.from('runway_items').select('kind,id,data,deleted,changed_at').order('kind').order('id').range(from,from+999);if(error)throw error;rows.push(...data);if(data.length<1000)break}
+  if(SY.user?.id!==me)return;
+  const meta=LS.get('meta',{}),remote=new Map();let changed=0;
+  for(const r of rows){remote.set(r.kind+':'+r.id,+r.changed_at);if(+r.changed_at>localTime(meta,r.kind,r.id)){applyRow(r,meta);changed++}}
+  if(changed){LS.set('opps',S.opps);LS.set('track',S.track);LS.set('profile',S.profile);LS.set('meta',meta);
+   const typing=$('#dlg').open&&$('#dlg').contains(document.activeElement)&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+   if(typing){renderRadar();renderExplore();renderPipeline()}else render()}
+  const out=pendingRows(meta,remote);
+  for(let i=0;i<out.length;i+=200){const{error}=await SY.sb.from('runway_items').upsert(out.slice(i,i+200),{onConflict:'user_id,kind,id'});if(error)throw error}
+  SY.last=Date.now();SY.failed=false}
+ catch(e){SY.failed=true;console.warn('Sync failed',e?.message||e)}
+ finally{SY.busy=false;paintSync();if(SY.again){SY.again=false;syncSoon()}}}
+function paintSync(){const b=$('#syncBtn');if(!SY.sb){b.hidden=true;return}b.hidden=false;b.textContent=SY.user?'Account':'Sign in to sync';
+ $('#mode').className='mode'+(SY.user&&!SY.failed?' live':'');
+ $('#modeTxt').textContent=!SY.user?'Saved in this browser':SY.failed?'Not synced — saved here':SY.last?'Synced':'Syncing…'}
+async function setUser(u){if(!u){SY.user=null;SY.last=0;paintSync();return}
+ if(SY.user?.id===u.id)return;
+ const owner=LS.get('account','');
+ if(owner&&owner!==u.id){// another person's data is on this browser: start clean
+  for(const k of ['opps','track','profile','meta','seen','aikey'])localStorage.removeItem('runway.'+k);S.opps=[];S.track={};S.profile='';await seedLocal()}
+ LS.set('account',u.id);SY.user={id:u.id,email:u.email||''};paintSync();
+ if($('#dlg').open&&$('#dlg').dataset.kind==='sync')openSync();
+ syncNow()}
+async function initSync(){if(!STANDALONE||SY.started)return;SY.started=true;
+ try{const r=await fetch('/api/config');if(!r.ok)return;const{sync}=await r.json();if(!sync?.url||!sync?.key)return;
+  const bad=/[#&]error_description=([^&]+)/.exec(location.hash);
+  await new Promise((ok,no)=>{const el=document.createElement('script');el.src='vendor/supabase.js';el.onload=ok;el.onerror=no;document.head.appendChild(el)});
+  SY.sb=window.supabase.createClient(sync.url,sync.key);paintSync();
+  if(bad){history.replaceState(null,'',location.pathname);toast('That sign-in link has expired. Ask for a new one.')}
+  SY.sb.auth.onAuthStateChange((ev,session)=>{setTimeout(()=>setUser(session?.user||null),0)});
+  addEventListener('online',syncNow);addEventListener('offline',syncNow);document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});setInterval(()=>{if(!document.hidden)syncNow()},60000)}
+ catch(e){console.warn('Sync unavailable',e?.message||e)}}
+function openSync(){const head='<div class="dh"><h2 id="dlgTitle">'+(SY.user?'Your account':'Sign in to sync')+'</h2><button class="x" data-act="close" aria-label="Close">×</button></div>';
+ openDlg('sync',head+(SY.user?'<div class="db"><p style="margin:0">Signed in as <b>'+esc(SY.user.email)+'</b></p><p class="note" style="margin:0">Your opportunities, pipeline, checklists and notes sync to every device you sign in on.</p><div class="foot"><button class="btn d" data-act="signout">Sign out</button><button class="btn p" data-act="syncnow">Sync now</button></div></div>'
+ :'<form class="db" id="sform" novalidate><p class="note" style="margin:0">Keep your pipeline and notes on all your devices. We email you a link, so there is no password. What you have saved here comes with you.</p><div><label class="lbl" for="semail">Email</label><input class="fld" id="semail" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com"><div class="err" id="e_semail" role="alert"></div></div><div class="foot"><span></span><button class="btn p" id="sendLink">Email me a link</button></div></form>'))}
+async function sendLink(){const i=$('#semail'),e=$('#e_semail'),b=$('#sendLink'),email=i.value.trim();e.textContent='';
+ if(!/^\S+@\S+\.\S+$/.test(email)){e.textContent='Enter your full email address.';i.focus();return}
+ b.disabled=true;b.textContent='Sending…';
+ const{error}=await SY.sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname}}).catch(error=>({error}));
+ if(error){b.disabled=false;b.textContent='Email me a link';e.textContent=error.status===429?'Too many tries. Wait a minute, then ask again.':'Couldn’t send the link. Check the address and try again.';return}
+ $('#sform').innerHTML='<p style="margin:0">Check <b>'+esc(email)+'</b> for a sign-in link, and open it on this device.</p>'}
 
 async function boot(){
  const loadTimer=setTimeout(()=>{if(mode==='loading')goLocal('Couldn’t reach your saved data — working on this device for now.')},10000);
@@ -473,7 +540,7 @@ async function fitCheck(btn){const o=S.opps.find(x=>x.id===openId);if(!o)return;
   t.tasks=[...(t.tasks||[]),...(v.checklist||[]).slice(0,6).map(String).filter(x=>!have.has(x.toLowerCase())).map(x=>({t:x,done:false}))];
   await putTrack(o.id,t);toast('Fit checked — checklist added')}
  catch(e){const el=$('#fitErr');if(el)el.textContent=e?.code==='passcode'?e.message:e?.code==='rate_limited'?'Claude is busy — try again in a minute.':'Fit check failed. Try again.';btn.disabled=false;btn.textContent='Check my fit'}}
-function openProfile(thenFit){openDlg('profile','<div class="dh"><h2 id="dlgTitle">Your profile</h2><button class="x" data-act="close" aria-label="Close">×</button></div><form class="db" id="pform"><p class="note" style="margin:0">Used only for fit checks. Stored privately — other people with this page can’t see it.</p><label class="lbl" for="ptxt">About you</label><textarea class="fld" id="ptxt" style="min-height:180px" placeholder="Course, level, school, country, skills, projects, wins, goals, and anything that limits eligibility.">'+esc(S.profile||(isOwner?OWNER_PROFILE:''))+'</textarea>'+(STANDALONE?'<label class="lbl" for="aikey">AI passcode <span class="note">(only if you set APP_PASSCODE on Vercel)</span></label><input class="fld" id="aikey" type="password" autocomplete="off" value="'+esc(LS.get('aikey',''))+'">':'')+'<div class="foot"><span></span><button class="btn p">Save profile</button></div></form>');
+function openProfile(thenFit){openDlg('profile','<div class="dh"><h2 id="dlgTitle">Your profile</h2><button class="x" data-act="close" aria-label="Close">×</button></div><form class="db" id="pform"><p class="note" style="margin:0">Used only for fit checks. Stored privately — other people with this page can’t see it.</p><label class="lbl" for="ptxt">About you</label><textarea class="fld" id="ptxt" style="min-height:180px" placeholder="Course, level, school, country, skills, projects, wins, goals, and anything that limits eligibility.">'+esc(S.profile||(isOwner?OWNER_PROFILE:''))+'</textarea>'+(STANDALONE?'<label class="lbl" for="aikey">AI passcode <span class="note">(the APP_PASSCODE set on Vercel)</span></label><input class="fld" id="aikey" type="password" autocomplete="off" value="'+esc(LS.get('aikey',''))+'">':'')+'<div class="foot"><span></span><button class="btn p">Save profile</button></div></form>');
  $('#pform').dataset.back=thenFit?openId:''}
 
 /* ---------- Gmail scan ---------- */
@@ -526,6 +593,9 @@ document.addEventListener('click',async e=>{const el=e.target.closest('[data-act
  else if(a==='extract')extract(el);
  else if(a==='fit')fitCheck(el);
  else if(a==='profile')openProfile(false);
+ else if(a==='sync')openSync();
+ else if(a==='syncnow'){await syncNow();toast(SY.failed?'Couldn’t sync. Your changes are saved here.':'Synced')}
+ else if(a==='signout'){await syncNow();await SY.sb.auth.signOut({scope:'local'});$('#dlg').close();toast('Signed out. Your data is still in this browser.')}
  else if(a==='share'){const o=S.opps.find(x=>x.id===openId);const txt='*'+o.title+'*'+(o.org?' — '+o.org:'')+'\n'+(o.deadline?'Deadline: '+fmtD(o.deadline)+(o.estimated?' (expected)':'')+'\n':'')+(o.value?'Value: '+o.value+'\n':'')+(o.eligibility?o.eligibility.slice(0,220)+'\n':'')+(safeUrl(o.url)?'Apply: '+o.url:'');
   try{await navigator.clipboard.writeText(txt);toast('Copied — paste it in WhatsApp')}catch{toast('Copy blocked — select the text manually')}}
  else if(a==='more'){S.limit+=60;renderExplore()}
@@ -541,6 +611,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   try{await putOpp(o);toast(prev?'Changes saved':'Added to your feed');if(S.opps.some(x=>x.id===o.id))renderDetail(o.id);else{openId=o.id;$('#dlgBody').innerHTML='<div class="db"><p class="note">Saving…</p></div>';$('#dlg').dataset.kind='detail'}}
   catch(err){b.disabled=false;b.textContent='Try again';toast(err?.code==='quota_exceeded'?'Storage is full — delete old opportunities first.':'Couldn’t save — check your connection and try again.')}}
  else if(f.id==='addck'){const t=f.elements.t.value.trim();if(!t)return;const tr={...(trackOf(openId)||{status:'saved',addedAt:Date.now()})};tr.tasks=[...(tr.tasks||[]),{t,done:false}];await putTrack(openId,tr);setTimeout(()=>$('#addck input')?.focus(),30)}
+ else if(f.id==='sform'){if($('#semail'))await sendLink()}
  else if(f.id==='pform'){if($('#aikey'))LS.set('aikey',$('#aikey').value.trim());await putProfile($('#ptxt').value.trim());const back=f.dataset.back;toast('Profile saved');if(back)renderDetail(back);else $('#dlg').close()}
 });
 document.addEventListener('change',async e=>{const el=e.target;
