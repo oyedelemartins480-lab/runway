@@ -569,7 +569,8 @@ async function exportIcs(){const list=S.opps.filter(o=>o.deadline&&!isClosed(o)&
   'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(o.title+' closes in 7 days'),'TRIGGER:-P7D','END:VALARM','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(o.title+' closes tomorrow'),'TRIGGER:-P1D','END:VALARM','END:VEVENT'].join('\r\n')}).join('\r\n');
  const data='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Runway//Opportunity Tracker//EN\r\nCALSCALE:GREGORIAN\r\nX-WR-CALNAME:Runway deadlines\r\n'+ev+'\r\nEND:VCALENDAR\r\n';
  try{await downloads.save({filename:'runway-deadlines.ics',data});toast(list.length+' deadlines exported with 7-day and 1-day reminders')}catch(e){if(e?.code!=='declined')toast('Couldn’t save the calendar file')}}
-async function exportCsv(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+async function exportCsv(){// A leading = + - @ would make Excel or Sheets run a pasted flyer's text as a formula.
+ const q=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
  const rows=[['Title','Organisation','Category','Deadline','Estimated','Value','Where','Status','Fit score','Checklist done','Link','Notes']].concat(S.opps.map(o=>{const t=trackOf(o.id)||{};const tk=t.tasks||[];return[o.title,o.org,catOf(o.cat).l,o.deadline,o.estimated?'yes':'',o.value,o.where,t.status?SL[t.status]:'',t.fit?.score??'',tk.length?tk.filter(x=>x.done).length+'/'+tk.length:'',o.url,t.notes]}));
  try{await downloads.save({filename:'runway-opportunities.csv',data:rows.map(r=>r.map(q).join(',')).join('\r\n')});toast('CSV saved')}catch(e){if(e?.code!=='declined')toast('Couldn’t save the CSV')}}
 

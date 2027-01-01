@@ -13,13 +13,14 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   if (!key) return res.status(503).json({ error: "AI is not configured" });
   if (!passcode) return res.status(503).json({ error: "Set APP_PASSCODE to turn on AI" });
-  if (req.headers["x-runway-key"] !== passcode) return res.status(401).json({ error: "Bad passcode" });
-
   const ip = String(req.headers["x-forwarded-for"] || "anon").split(",")[0].trim();
   const now = Date.now();
   const recent = (hits.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
   if (recent.length >= 30) return res.status(429).json({ error: "Too many requests" });
   hits.set(ip, [...recent, now]);
+
+  // Checked after the limit, so wrong guesses count too and the passcode can't be brute-forced quickly.
+  if (req.headers["x-runway-key"] !== passcode) return res.status(401).json({ error: "Bad passcode" });
 
   let body = req.body;
   if (typeof body === "string") {
